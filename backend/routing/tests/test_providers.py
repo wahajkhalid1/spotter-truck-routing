@@ -123,3 +123,18 @@ def test_osrm_route_uses_segment_durations():
     assert routes[0].coords[0] == (32.7, -96.8)
     assert routes[0].spans == [(0, 2500), (1, 3500)]
     assert routes[0].distance_mi == pytest.approx(100)
+
+
+def test_keyless_geocode_reads_nominatim():
+    def handler(request):
+        assert request.url.params["countrycodes"] == "us,ca,mx"
+        return httpx.Response(
+            200,
+            json=[
+                {"display_name": "Dallas, Texas, United States", "lat": "32.77", "lon": "-96.79"}
+            ],
+        )
+
+    place = OpenRouting(mock_client(handler)).geocode("Dallas, TX")
+
+    assert place == Place("Dallas, Texas, United States", 32.77, -96.79)

@@ -1,3 +1,4 @@
+import hashlib
 from dataclasses import dataclass
 from datetime import UTC
 
@@ -15,7 +16,7 @@ HERE_ROUTES_URL = "https://router.hereapi.com/v8/routes"
 HERE_GEOCODE_URL = "https://geocode.search.hereapi.com/v1/geocode"
 HERE_AUTOCOMPLETE_URL = "https://autocomplete.search.hereapi.com/v1/autocomplete"
 OSRM_URL = "https://router.project-osrm.org/route/v1/driving"
-PHOTON_URL = "https://photon.komoot.io/api/"
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 USER_AGENT = "spotter-route-planner/0.1"
 
 
@@ -122,17 +123,17 @@ class OpenRouting:
         self.client = client or httpx.Client(timeout=20)
 
     def geocode(self, text):
-        data = _get(self.client, PHOTON_URL, {"q": text, "limit": 1})
-        features = data.get("features") or []
-        if not features:
+        data = _get(
+            self.client,
+            NOMINATIM_URL,
+            {"q": text, "format": "jsonv2", "limit": 1, "countrycodes": "us,ca,mx"},
+        )
+        if not data:
             raise PlaceNotFound(f"could not find {text!r}")
-        feature = features[0]
-        lng, lat = feature["geometry"]["coordinates"]
-        return Place(photon_label(feature["properties"]), lat, lng)
+        return Place(data[0]["display_name"], float(data[0]["lat"]), float(data[0]["lon"]))
 
     def suggest(self, text):
-        data = _get(self.client, PHOTON_URL, {"q": text, "limit": 5})
-        return [photon_label(f["properties"]) for f in data.get("features", [])]
+        return []
 
     def routes(self, origin, destination, departure, load_lb):
         url = f"{OSRM_URL}/{origin.lng},{origin.lat};{destination.lng},{destination.lat}"
@@ -156,11 +157,6 @@ def parse_osrm_route(route):
     return RawRoute(coords, spans, route["distance"] / METERS_PER_MILE, route["duration"])
 
 
-def photon_label(props):
-    parts = [props.get("name"), props.get("state"), props.get("countrycode")]
-    return ", ".join(part for part in parts if part)
-
-
 def get_provider():
     if settings.HERE_API_KEY:
         return Here(settings.HERE_API_KEY)
@@ -168,8 +164,9 @@ def get_provider():
 
 
 def cached(key, producer):
-    value = cache.get(key)
+    digest = hashlib.sha256(key.encode()).hexdigest()
+    value = cache.get(digest)
     if value is None:
         value = producer()
-        cache.set(key, value, CACHE_SECONDS)
+        cache.set(digest, value, CACHE_SECONDS)
     return value
