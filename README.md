@@ -24,7 +24,9 @@ The thresholds and load rules follow the assessment brief. Where the brief leave
 
 ## Routing providers
 
-With `HERE_API_KEY` set, routes come from HERE Routing v8 in truck mode with the load as gross vehicle weight, and places from HERE geocoding with autocomplete. Without a key the app still runs, using the public OSRM demo router and Nominatim. Those are car routes, usually only two options and no autocomplete, and the app says so on screen.
+With `HERE_API_KEY` set, routes come from HERE Routing v8 in truck mode with the load as gross vehicle weight, and places from HERE geocoding with autocomplete.
+
+Without a key, routes come from the public Valhalla server on OpenStreetMap data, also in truck mode with the load weight, and places from Nominatim (no autocomplete). That server only routes trips up to 1,500 km; for longer trips the app falls back to OSRM car routes and says so on screen.
 
 If the router returns fewer than three routes, the app shows the ones it has and says how many it found.
 

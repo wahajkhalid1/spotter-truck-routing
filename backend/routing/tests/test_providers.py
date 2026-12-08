@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 
 import flexpolyline
@@ -10,7 +11,9 @@ from routing.providers import (
     Place,
     PlaceNotFound,
     ProviderError,
+    decode_polyline6,
     parse_here_route,
+    parse_valhalla_trip,
 )
 
 DALLAS = Place("Dallas, TX", 32.7767, -96.797)
@@ -107,8 +110,81 @@ def test_provider_errors_do_not_leak_the_key():
     assert "secret-key" not in str(error.value)
 
 
-def test_osrm_route_uses_segment_durations():
+def encode_polyline6(points):
+    out = []
+    prev_lat = prev_lng = 0
+    for lat, lng in points:
+        for value in (round(lat * 1e6) - prev_lat, round(lng * 1e6) - prev_lng):
+            value = ~(value << 1) if value < 0 else value << 1
+            while value >= 0x20:
+                out.append(chr((0x20 | (value & 0x1F)) + 63))
+                value >>= 5
+            out.append(chr(value + 63))
+        prev_lat, prev_lng = round(lat * 1e6), round(lng * 1e6)
+    return "".join(out)
+
+
+def valhalla_trip(points, maneuvers, miles, seconds):
+    return {
+        "legs": [{"shape": encode_polyline6(points), "maneuvers": maneuvers}],
+        "summary": {"length": miles, "time": seconds},
+    }
+
+
+VALHALLA_POINTS = [(32.7, -96.8), (33.5, -97.5), (34.2, -98.4)]
+VALHALLA_MANEUVERS = [
+    {"begin_shape_index": 0, "time": 2000},
+    {"begin_shape_index": 1, "time": 3000},
+    {"begin_shape_index": 2, "time": 0},
+]
+
+
+def test_polyline6_round_trip():
+    points = [(32.776664, -96.796988), (39.739236, -104.990251), (-33.86, 151.2)]
+
+    assert decode_polyline6(encode_polyline6(points)) == points
+
+
+def test_keyless_routes_are_truck_routes_with_weight_in_tonnes():
+    seen = {}
+
     def handler(request):
+        seen.update(json.loads(request.content))
+        trip = valhalla_trip(VALHALLA_POINTS, VALHALLA_MANEUVERS, 120.5, 5000)
+        return httpx.Response(200, json={"trip": trip, "alternates": [{"trip": trip}] * 3})
+
+    routes = OpenRouting(mock_client(handler)).routes(DALLAS, DENVER, DEPARTURE, 42_000)
+
+    assert len(routes) == 3
+    assert seen["costing"] == "truck"
+    assert seen["costing_options"]["truck"]["weight"] == pytest.approx(19.05)
+    assert seen["alternates"] == 2
+    assert routes[0].source == "valhalla"
+    assert routes[0].spans == [(0, 2000), (1, 3000), (2, 0)]
+    assert routes[0].distance_mi == 120.5
+
+
+def test_valhalla_legs_are_joined():
+    second = {
+        "shape": encode_polyline6([(34.2, -98.4), (35.0, -99.0)]),
+        "maneuvers": [
+            {"begin_shape_index": 0, "time": 900},
+            {"begin_shape_index": 1, "time": 0},
+        ],
+    }
+    trip = valhalla_trip(VALHALLA_POINTS, VALHALLA_MANEUVERS, 150, 5900)
+    trip["legs"].append(second)
+
+    route = parse_valhalla_trip(trip)
+
+    assert len(route.coords) == 4
+    assert route.spans[-2:] == [(2, 900), (3, 0)]
+
+
+def test_trips_beyond_the_truck_router_limit_fall_back_to_car_routes():
+    def handler(request):
+        if request.url.host == "valhalla1.openstreetmap.de":
+            return httpx.Response(400, json={"error_code": 154, "error": "too far"})
         route = {
             "distance": 160934.4,
             "duration": 6000,
@@ -120,9 +196,16 @@ def test_osrm_route_uses_segment_durations():
     routes = OpenRouting(mock_client(handler)).routes(DALLAS, DENVER, DEPARTURE, 30_000)
 
     assert len(routes) == 2
-    assert routes[0].coords[0] == (32.7, -96.8)
+    assert routes[0].source == "osrm"
     assert routes[0].spans == [(0, 2500), (1, 3500)]
     assert routes[0].distance_mi == pytest.approx(100)
+
+
+def test_other_truck_router_errors_are_reported():
+    client = mock_client(lambda r: httpx.Response(500, json={"error": "down"}))
+
+    with pytest.raises(ProviderError):
+        OpenRouting(client).routes(DALLAS, DENVER, DEPARTURE, 30_000)
 
 
 def test_keyless_geocode_reads_nominatim():

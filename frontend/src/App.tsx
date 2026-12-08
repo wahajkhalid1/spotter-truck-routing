@@ -107,7 +107,8 @@ export default function App() {
         {plan?.notice && <p className="message">{plan.notice}</p>}
         {plan?.provider === 'osrm' && (
           <p className="message subtle">
-            Running without a HERE key: routes are car routes from OSRM, not truck routes.
+            This trip is longer than the free truck router allows, so these are car routes from
+            OSRM and do not account for truck restrictions.
           </p>
         )}
 

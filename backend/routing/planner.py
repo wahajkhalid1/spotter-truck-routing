@@ -60,7 +60,7 @@ def thin(track, step_mi=DISPLAY_STEP_MI):
 def plan_trip(trip, weather=None, provider=None):
     provider, origin, destination, raw_routes, tracks = resolve_trip(trip, provider)
     if not raw_routes:
-        return place_payload(provider, origin, destination) | {
+        return place_payload(provider.name, origin, destination) | {
             "routes": [],
             "recommended_id": None,
             "notice": "No truck route was found between these places.",
@@ -133,7 +133,8 @@ def plan_trip(trip, weather=None, provider=None):
     elif len(routes) < ROUTE_COUNT:
         notice = f"The router found {len(routes)} of {ROUTE_COUNT} route options for this trip."
 
-    return place_payload(provider, origin, destination) | {
+    source = raw_routes[0].source or provider.name
+    return place_payload(source, origin, destination) | {
         "departure": trip.departure.isoformat(),
         "load_lb": trip.load_lb,
         "interval_mi": trip.interval_mi,
@@ -155,9 +156,9 @@ def summary_payload(route_score):
     }
 
 
-def place_payload(provider, origin, destination):
+def place_payload(source, origin, destination):
     return {
-        "provider": provider.name,
+        "provider": source,
         "origin": {"label": origin.label, "lat": origin.lat, "lng": origin.lng},
         "destination": {"label": destination.label, "lat": destination.lat, "lng": destination.lng},
     }

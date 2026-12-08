@@ -16,6 +16,8 @@ HERE_ROUTES_URL = "https://router.hereapi.com/v8/routes"
 HERE_GEOCODE_URL = "https://geocode.search.hereapi.com/v1/geocode"
 HERE_AUTOCOMPLETE_URL = "https://autocomplete.search.hereapi.com/v1/autocomplete"
 OSRM_URL = "https://router.project-osrm.org/route/v1/driving"
+VALHALLA_URL = "https://valhalla1.openstreetmap.de/route"
+VALHALLA_DISTANCE_LIMIT = 154
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 USER_AGENT = "spotter-route-planner/0.1"
 
@@ -25,6 +27,10 @@ class ProviderError(Exception):
 
 
 class PlaceNotFound(ProviderError):
+    pass
+
+
+class RouteTooLong(ProviderError):
     pass
 
 
@@ -41,6 +47,15 @@ class RawRoute:
     spans: list
     distance_mi: float
     duration_s: float
+    source: str = ""
+
+
+def _post(client, url, body):
+    try:
+        response = client.post(url, json=body, headers={"User-Agent": USER_AGENT})
+    except httpx.HTTPError as exc:
+        raise ProviderError(f"{httpx.URL(url).host} did not respond") from exc
+    return response
 
 
 def _get(client, url, params):
@@ -117,7 +132,7 @@ def parse_here_route(route):
 
 
 class OpenRouting:
-    name = "osrm"
+    name = "open"
 
     def __init__(self, client=None):
         self.client = client or httpx.Client(timeout=20)
@@ -136,6 +151,33 @@ class OpenRouting:
         return []
 
     def routes(self, origin, destination, departure, load_lb):
+        try:
+            return self.truck_routes(origin, destination, load_lb)
+        except RouteTooLong:
+            return self.car_routes(origin, destination)
+
+    def truck_routes(self, origin, destination, load_lb):
+        body = {
+            "locations": [
+                {"lat": origin.lat, "lon": origin.lng},
+                {"lat": destination.lat, "lon": destination.lng},
+            ],
+            "costing": "truck",
+            "costing_options": {"truck": {"weight": round(load_lb * KG_PER_LB / 1000, 2)}},
+            "alternates": ROUTE_COUNT - 1,
+            "units": "miles",
+            "directions_type": "maneuvers",
+        }
+        response = _post(self.client, VALHALLA_URL, body)
+        data = response.json()
+        if data.get("error_code") == VALHALLA_DISTANCE_LIMIT:
+            raise RouteTooLong()
+        if response.status_code != 200:
+            raise ProviderError(f"valhalla returned {response.status_code}")
+        trips = [data["trip"]] + [alt["trip"] for alt in data.get("alternates", [])]
+        return [parse_valhalla_trip(trip) for trip in trips][:ROUTE_COUNT]
+
+    def car_routes(self, origin, destination):
         url = f"{OSRM_URL}/{origin.lng},{origin.lat};{destination.lng},{destination.lat}"
         data = _get(
             self.client,
@@ -154,7 +196,42 @@ def parse_osrm_route(route):
     coords = [(lat, lng) for lng, lat in route["geometry"]["coordinates"]]
     durations = [d for leg in route["legs"] for d in leg["annotation"]["duration"]]
     spans = [(i, duration) for i, duration in enumerate(durations)]
-    return RawRoute(coords, spans, route["distance"] / METERS_PER_MILE, route["duration"])
+    return RawRoute(
+        coords, spans, route["distance"] / METERS_PER_MILE, route["duration"], source="osrm"
+    )
+
+
+def decode_polyline6(encoded):
+    coords = []
+    index = lat = lng = 0
+    while index < len(encoded):
+        values = []
+        for _ in range(2):
+            shift = result = 0
+            while True:
+                byte = ord(encoded[index]) - 63
+                index += 1
+                result |= (byte & 0x1F) << shift
+                shift += 5
+                if byte < 0x20:
+                    break
+            values.append(~(result >> 1) if result & 1 else result >> 1)
+        lat += values[0]
+        lng += values[1]
+        coords.append((lat / 1e6, lng / 1e6))
+    return coords
+
+
+def parse_valhalla_trip(trip):
+    coords = []
+    spans = []
+    for leg in trip["legs"]:
+        base = len(coords) - 1 if coords else 0
+        points = decode_polyline6(leg["shape"])
+        coords.extend(points[1:] if coords else points)
+        spans.extend((base + m["begin_shape_index"], m["time"]) for m in leg["maneuvers"])
+    summary = trip["summary"]
+    return RawRoute(coords, spans, summary["length"], summary["time"], source="valhalla")
 
 
 def get_provider():
