@@ -40,7 +40,7 @@ def resolve_trip(trip, provider=None):
         key, lambda: provider.routes(origin, destination, trip.departure, trip.load_lb)
     )
     tracks = [
-        track_from_spans(raw.coords, raw.spans)
+        track_from_spans(raw.coords, raw.spans, raw.duration_s)
         if raw.spans
         else build_track(raw.coords, raw.duration_s)
         for raw in raw_routes

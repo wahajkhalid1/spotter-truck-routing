@@ -48,7 +48,7 @@ def build_track(coords, total_seconds):
     ]
 
 
-def track_from_spans(coords, spans):
+def track_from_spans(coords, spans, total_seconds=None):
     if len(coords) < 2:
         raise ValueError("a route needs at least two points")
 
@@ -57,9 +57,12 @@ def track_from_spans(coords, spans):
     for (lat1, lng1), (lat2, lng2) in zip(coords, coords[1:], strict=False):
         miles.append(miles[-1] + haversine_mi(lat1, lng1, lat2, lng2))
 
+    span_total = sum(duration for _, duration in spans)
+    scale = total_seconds / span_total if total_seconds and span_total else 1.0
     elapsed = 0.0
     bounds = [span[0] for span in spans] + [len(coords) - 1]
-    for (start, duration), end in zip(spans, bounds[1:], strict=True):
+    for (start, raw_duration), end in zip(spans, bounds[1:], strict=True):
+        duration = raw_duration * scale
         span_miles = miles[end] - miles[start]
         for i in range(start + 1, end + 1):
             share = (miles[i] - miles[start]) / span_miles if span_miles else 1.0

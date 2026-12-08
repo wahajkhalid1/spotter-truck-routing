@@ -36,6 +36,14 @@ def test_spans_give_slower_sections_more_time():
     assert track[4].seconds == pytest.approx(3600)
 
 
+def test_span_times_are_scaled_to_the_route_total():
+    coords = straight_line(100, steps=4)
+    track = track_from_spans(coords, [(0, 600), (2, 3000)], total_seconds=3960)
+
+    assert track[2].seconds == pytest.approx(660)
+    assert track[-1].seconds == pytest.approx(3960)
+
+
 def test_point_at_mile_interpolates_position_and_time():
     track = build_track(straight_line(100), total_seconds=6000)
 
