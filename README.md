@@ -14,6 +14,18 @@ The thresholds and load rules follow the assessment brief. Where the brief leave
 - Each checkpoint stands for the road halfway to its neighbours, so a route's miles at each level add up to its total distance.
 - The brief's ranking doesn't mention No Travel, so routes rank by No Travel miles first, then Severe miles, High miles, distance-weighted average risk and travel time. If every route has No Travel miles, the least-bad one is still returned but flagged as not passable.
 
+## Weather and the heatmap
+
+- Forecasts come from Open-Meteo in mph and inches. Wind uses the forecast hour nearest the truck's arrival at a checkpoint. Rain (including showers) and snow use the hourly total for the hour the truck is in, because Open-Meteo reports precipitation as the total for the preceding hour.
+- Departures in the past or more than 15 days ahead are rejected, since no forecast covers them.
+- The heatmap covers a 0.5 degree grid around all three routes. The slider runs from the departure hour to 48 hours later. Each cell is coloured by its own risk score, which includes the load rules, so a single Severe cell shows as Severe instead of being averaged away. All 49 hours are loaded at once, so moving the slider never calls the server.
+
+## Routing providers
+
+With `HERE_API_KEY` set, routes come from HERE Routing v8 in truck mode with the load as gross vehicle weight, and places from HERE geocoding with autocomplete. Without a key the app still runs, using the public OSRM demo router and Nominatim. Those are car routes, usually only two options and no autocomplete, and the app says so on screen.
+
+If the router returns fewer than three routes, the app shows the ones it has and says how many it found.
+
 ## Local setup
 
 Requirements: Python 3.13 with [uv](https://docs.astral.sh/uv/), Node 22 with pnpm.
@@ -31,7 +43,7 @@ pnpm install
 pnpm dev
 ```
 
-The frontend dev server proxies `/api` to `http://127.0.0.1:8000`.
+The frontend dev server proxies `/api` to `http://127.0.0.1:8000`. For a deployed frontend, set `VITE_API_URL` to the API's origin.
 
 ## Checks
 
