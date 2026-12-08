@@ -3,8 +3,8 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [react()],
-  optimizeDeps: {
-    exclude: ['maplibre-gl'],
+  worker: {
+    format: 'es',
   },
   server: {
     proxy: {

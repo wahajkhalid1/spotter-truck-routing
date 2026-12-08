@@ -10,6 +10,7 @@ Weather-aware truck routing. A driver enters origin, destination, departure time
 The thresholds and load rules follow the assessment brief. Where the brief leaves room, these are the choices made:
 
 - Band edges are lower-inclusive, so 35 mph is High and 0.25 in/hr of rain is High. For rain and snow, No Travel starts strictly above the Severe upper bound (above 1.00 in/hr of rain and above 3.0 in/hr of snow).
+- Wind risk uses sustained wind at 10 m, not gusts. Gusts are shown next to each checkpoint for context.
 - Load weight only changes the wind band. A checkpoint's risk is the worst of its wind, rain and snow levels.
 - Each checkpoint stands for the road halfway to its neighbours, so a route's miles at each level add up to its total distance.
 - The brief's ranking doesn't mention No Travel, so routes rank by No Travel miles first, then Severe miles, High miles, distance-weighted average risk and travel time. If every route has No Travel miles, the least-bad one is still returned but flagged as not passable.
@@ -17,6 +18,7 @@ The thresholds and load rules follow the assessment brief. Where the brief leave
 ## Weather and the heatmap
 
 - Forecasts come from Open-Meteo in mph and inches. Wind uses the forecast hour nearest the truck's arrival at a checkpoint. Rain (including showers) and snow use the hourly total for the hour the truck is in, because Open-Meteo reports precipitation as the total for the preceding hour.
+- Times on screen are in the viewer's time zone, which is shown next to the departure field and in checkpoint details.
 - Departures in the past or more than 15 days ahead are rejected, since no forecast covers them.
 - The heatmap covers a 0.5 degree grid around all three routes. The slider runs from the departure hour to 48 hours later. Each cell is coloured by its own risk score, which includes the load rules, so a single Severe cell shows as Severe instead of being averaged away. All 49 hours are loaded at once, so moving the slider never calls the server.
 

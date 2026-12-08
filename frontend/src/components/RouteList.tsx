@@ -1,4 +1,4 @@
-import { formatDuration, formatMiles, formatTime } from '../lib/format'
+import { formatDuration, formatMiles, formatShortTime } from '../lib/format'
 import { LEVELS, levelLabel } from '../lib/risk'
 import type { Route } from '../lib/types'
 
@@ -51,7 +51,7 @@ export default function RouteList({ routes, selectedId, onSelect }: Props) {
             <div className="route-stats">
               <span>{formatDuration(route.duration_s)}</span>
               <span>{formatMiles(route.distance_mi)}</span>
-              <span>arrives {formatTime(route.arrival)}</span>
+              <span>arrives {formatShortTime(route.arrival)}</span>
             </div>
             <RiskBar route={route} />
             <div className="route-risk">

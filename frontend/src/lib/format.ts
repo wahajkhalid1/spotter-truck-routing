@@ -2,9 +2,23 @@ const timeFormat = new Intl.DateTimeFormat(undefined, {
   weekday: 'short',
   hour: 'numeric',
   minute: '2-digit',
+  timeZoneName: 'short',
+})
+
+const shortTimeFormat = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  hour: 'numeric',
+  minute: '2-digit',
 })
 
 export const formatTime = (iso: string) => timeFormat.format(new Date(iso))
+
+export const formatShortTime = (iso: string) => shortTimeFormat.format(new Date(iso))
+
+export const timeZoneLabel = () =>
+  new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' })
+    .formatToParts(new Date())
+    .find((part) => part.type === 'timeZoneName')?.value ?? ''
 
 export function formatDuration(seconds: number) {
   const hours = Math.floor(seconds / 3600)

@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react'
-import { fromLocalInput, toLocalInput } from '../lib/format'
+import { fromLocalInput, timeZoneLabel, toLocalInput } from '../lib/format'
 import type { TripInput } from '../lib/types'
 import PlaceInput from './PlaceInput'
 
@@ -44,7 +44,7 @@ export default function TripForm({ busy, interval, onIntervalChange, onSubmit }:
       />
       <div className="field-row">
         <label className="field">
-          <span>Departure</span>
+          <span>Departure ({timeZoneLabel()})</span>
           <input
             type="datetime-local"
             name="departure"

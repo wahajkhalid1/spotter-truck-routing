@@ -5,9 +5,30 @@ import MapView from './components/MapView'
 import RouteList from './components/RouteList'
 import TripForm from './components/TripForm'
 import { fetchCorridor, fetchPlan } from './lib/api'
-import type { Corridor, Plan, TripInput } from './lib/types'
+import type { Corridor, Plan, Reason, Route, TripInput } from './lib/types'
 
 type Trip = Omit<TripInput, 'interval_mi'>
+
+function reasonText(reason: Reason, route: Route) {
+  switch (reason) {
+    case 'no_travel':
+      return route.summary.passable
+        ? 'It is the only option that avoids No Travel conditions.'
+        : 'Every option crosses No Travel conditions; this one has the fewest such miles.'
+    case 'severe':
+      return 'It has the fewest miles in Severe conditions.'
+    case 'high':
+      return 'It has the fewest miles in High-risk conditions.'
+    case 'average_risk':
+      return 'It has the lowest average weather risk.'
+    case 'travel_time':
+      return 'It is the fastest of the routes with the lowest weather risk.'
+    case 'tie':
+      return 'It ties with the next option on weather risk and travel time.'
+    case 'only_route':
+      return 'It is the only route found.'
+  }
+}
 
 export default function App() {
   const [trip, setTrip] = useState<Trip | null>(null)
@@ -90,12 +111,9 @@ export default function App() {
           </p>
         )}
 
-        {recommended && (
+        {plan && recommended && (
           <p className="summary">
-            Take <strong>Route {recommended.id}</strong>.{' '}
-            {recommended.summary.passable
-              ? 'It has the least severe weather exposure of the options below.'
-              : 'Every option crosses No Travel conditions; this one has the least.'}
+            Take <strong>Route {recommended.id}</strong>. {reasonText(plan.reason, recommended)}
           </p>
         )}
         {plan && <RouteList routes={plan.routes} selectedId={selectedId} onSelect={setSelectedId} />}

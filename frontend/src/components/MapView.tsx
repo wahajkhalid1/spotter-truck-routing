@@ -7,7 +7,9 @@ import {
   Marker,
   NavigationControl,
   Popup,
+  setWorkerUrl,
 } from 'maplibre-gl'
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useRef, useState } from 'react'
 import { formatTime } from '../lib/format'
@@ -25,16 +27,20 @@ type Props = {
 }
 
 const STYLE = 'https://tiles.openfreemap.org/styles/positron'
+setWorkerUrl(workerUrl)
+
 const HOVER_PX = 8
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
 const levelColors = ['match', ['get', 'level'], ...LEVELS.flatMap((l, i) => [i, l.color]), '#888']
 
 const heatColor = (hour: number) => [
-  'interpolate',
-  ['linear'],
+  'step',
   ['get', `h${hour}`],
-  ...LEVELS.flatMap((level, i) => [i + 0.5, level.color]),
+  LEVELS[0].color,
+  ...LEVELS.slice(1).flatMap((level, i) => [i + 1, level.color]),
 ]
+
+const selected = ['get', 'selected']
 
 const heatOpacity = (hour: number) => [
   'interpolate',
@@ -46,7 +52,7 @@ const heatOpacity = (hour: number) => [
   4, 0.6,
 ]
 
-function popupHtml(cp: Checkpoint) {
+function popupHtml(cp: Checkpoint, routeId: string) {
   const rows = [
     ['Wind', `${cp.wind_mph} mph (gusts ${cp.gust_mph})`],
     ['Rain', `${cp.rain_in_hr} in/hr`],
@@ -56,7 +62,7 @@ function popupHtml(cp: Checkpoint) {
   return `
     <div class="cp-popup">
       <strong class="level-${cp.level}">${levelLabel(cp.level)}${cause}</strong>
-      <div class="cp-meta">Mile ${Math.round(cp.mile)} · arrives ${formatTime(cp.eta)}</div>
+      <div class="cp-meta">Route ${routeId} · mile ${Math.round(cp.mile)} · arrives ${formatTime(cp.eta)}</div>
       <table>${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>
     </div>`
 }
@@ -125,16 +131,36 @@ export default function MapView({ plan, corridor, selectedId, hour, showHeatmap,
         id: 'risk',
         type: 'line',
         source: 'risk',
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': levelColors as never, 'line-width': 5.5 },
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round',
+          'line-sort-key': ['case', selected, 1, 0] as never,
+        },
+        paint: {
+          'line-color': levelColors as never,
+          'line-width': ['case', selected, 5.5, 3.5] as never,
+          'line-opacity': ['case', selected, 1, 0.55] as never,
+        },
       })
       instance.addLayer({
         id: 'checkpoints',
         type: 'circle',
         source: 'checkpoints',
+        layout: { 'circle-sort-key': ['case', selected, 1, 0] as never },
         paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 1.6, 5, 2.6, 8, 6],
+          'circle-radius': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            3,
+            ['case', selected, 1.6, 1],
+            5,
+            ['case', selected, 2.6, 1.6],
+            8,
+            ['case', selected, 6, 3.5],
+          ] as never,
           'circle-color': levelColors as never,
+          'circle-opacity': ['case', selected, 1, 0.6] as never,
           'circle-stroke-color': '#ffffff',
           'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 4, 0.4, 7, 1.5],
         },
@@ -166,7 +192,10 @@ export default function MapView({ plan, corridor, selectedId, hour, showHeatmap,
           return
         }
         const cp = JSON.parse(feature.properties.data) as Checkpoint
-        popup.setLngLat([cp.lng, cp.lat]).setHTML(popupHtml(cp)).addTo(instance)
+        popup
+          .setLngLat([cp.lng, cp.lat])
+          .setHTML(popupHtml(cp, feature.properties.route))
+          .addTo(instance)
       })
       instance.on('mouseenter', 'routes-hit', () => (instance.getCanvas().style.cursor = 'pointer'))
       instance.on('mouseleave', 'routes-hit', () => (instance.getCanvas().style.cursor = ''))
@@ -217,32 +246,33 @@ export default function MapView({ plan, corridor, selectedId, hour, showHeatmap,
   useEffect(() => {
     const instance = map.current
     if (!ready || !instance) return
-    const route = plan?.routes.find((r) => r.id === selectedId)
+    const routes = plan?.routes ?? []
 
-    ;(instance.getSource('risk') as GeoJSONSource).setData(
-      route
-        ? {
-            type: 'FeatureCollection',
-            features: riskSegments(route).map((segment) => ({
-              type: 'Feature',
-              properties: { level: segment.level },
-              geometry: { type: 'LineString', coordinates: segment.coordinates },
-            })),
-          }
-        : EMPTY,
-    )
-    ;(instance.getSource('checkpoints') as GeoJSONSource).setData(
-      route
-        ? {
-            type: 'FeatureCollection',
-            features: route.checkpoints.map((cp) => ({
-              type: 'Feature',
-              properties: { level: cp.level, data: JSON.stringify(cp) },
-              geometry: { type: 'Point', coordinates: [cp.lng, cp.lat] },
-            })),
-          }
-        : EMPTY,
-    )
+    ;(instance.getSource('risk') as GeoJSONSource).setData({
+      type: 'FeatureCollection',
+      features: routes.flatMap((route) =>
+        riskSegments(route).map((segment) => ({
+          type: 'Feature' as const,
+          properties: { level: segment.level, selected: route.id === selectedId },
+          geometry: { type: 'LineString' as const, coordinates: segment.coordinates },
+        })),
+      ),
+    })
+    ;(instance.getSource('checkpoints') as GeoJSONSource).setData({
+      type: 'FeatureCollection',
+      features: routes.flatMap((route) =>
+        route.checkpoints.map((cp) => ({
+          type: 'Feature' as const,
+          properties: {
+            level: cp.level,
+            route: route.id,
+            selected: route.id === selectedId,
+            data: JSON.stringify(cp),
+          },
+          geometry: { type: 'Point' as const, coordinates: [cp.lng, cp.lat] },
+        })),
+      ),
+    })
   }, [plan, selectedId, ready])
 
   useEffect(() => {

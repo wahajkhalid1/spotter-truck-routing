@@ -42,6 +42,7 @@ export type Plan = {
   interval_mi: number
   routes: Route[]
   recommended_id: string | null
+  reason: Reason
   notice: string | null
 }
 
@@ -61,3 +62,12 @@ export type TripInput = {
 }
 
 export type LevelKey = 'low' | 'moderate' | 'high' | 'severe' | 'no_travel'
+
+export type Reason =
+  | 'no_travel'
+  | 'severe'
+  | 'high'
+  | 'average_risk'
+  | 'travel_time'
+  | 'tie'
+  | 'only_route'
