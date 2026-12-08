@@ -1,0 +1,17 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+db.sqlite3
+
+node_modules/
+frontend/dist/
+*.log
+.vscode/
+.idea/

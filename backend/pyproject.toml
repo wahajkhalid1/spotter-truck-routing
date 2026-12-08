@@ -1,0 +1,31 @@
+[project]
+name = "spotter-backend"
+version = "0.1.0"
+description = "Weather-aware truck routing API"
+authors = [
+    { name = "Wahaj Khalid", email = "wahajkhalid@outlook.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "django>=5.2,<6",
+    "django-cors-headers>=4.9.0",
+    "djangorestframework>=3.18.3",
+    "httpx>=0.29.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-django>=4.14.0",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+python_files = ["test_*.py"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
