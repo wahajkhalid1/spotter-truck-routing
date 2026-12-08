@@ -90,6 +90,7 @@ def test_plan_prefers_calm_route_over_faster_windy_one():
 
     assert [r["id"] for r in result["routes"]] == ["B", "C", "A"]
     assert result["recommended_id"] == "B"
+    assert result["reason"] == "travel_time"
     direct = next(r for r in result["routes"] if r["id"] == "A")
     assert direct["summary"]["miles_by_level"]["high"] > 0
     assert direct["summary"]["worst_level"] == 2

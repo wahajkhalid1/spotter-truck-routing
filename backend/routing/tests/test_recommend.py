@@ -1,6 +1,13 @@
 import pytest
 
-from routing.recommend import ScoredCheckpoint, coverage, rank_routes, recommend, score_route
+from routing.recommend import (
+    ScoredCheckpoint,
+    coverage,
+    deciding_reason,
+    rank_routes,
+    recommend,
+    score_route,
+)
 from routing.risk import RiskLevel
 
 L, M, H, S, NT = RiskLevel
@@ -97,3 +104,26 @@ def test_recommend_with_no_routes():
 def test_route_without_checkpoints_is_rejected():
     with pytest.raises(ValueError):
         score_route("empty", [], 10, 100)
+
+
+@pytest.mark.parametrize(
+    ("a_levels", "b_levels", "a_time", "b_time", "expected"),
+    [
+        ([L, NT, L], [S, S, S], 100, 200, "no_travel"),
+        ([L, S, L], [L, H, H], 100, 200, "severe"),
+        ([L, H, L], [L, M, L], 100, 200, "high"),
+        ([M, M, L], [L, M, L], 100, 200, "average_risk"),
+        ([L, L, L], [L, L, L], 300, 200, "travel_time"),
+        ([L, L, L], [L, L, L], 200, 200, "tie"),
+    ],
+)
+def test_deciding_reason_names_the_first_rule_that_differs(
+    a_levels, b_levels, a_time, b_time, expected
+):
+    ranked = rank_routes([route("a", a_levels, a_time), route("b", b_levels, b_time)])
+
+    assert deciding_reason(ranked) == expected
+
+
+def test_single_route_reason():
+    assert deciding_reason([route("a", [L, L])]) == "only_route"

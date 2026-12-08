@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from .geo import build_track, haversine_mi, sample_checkpoints, track_from_spans
 from .providers import ROUTE_COUNT, cached, get_provider
-from .recommend import ScoredCheckpoint, rank_routes, score_route
+from .recommend import ScoredCheckpoint, deciding_reason, rank_routes, score_route
 from .risk import RiskLevel, assess, score
 from .weather import OpenMeteo, check_window, floor_hour, forecast_for
 
@@ -139,6 +139,7 @@ def plan_trip(trip, weather=None, provider=None):
         "interval_mi": trip.interval_mi,
         "routes": routes,
         "recommended_id": best.route_id,
+        "reason": deciding_reason(ranked),
         "notice": notice,
     }
 

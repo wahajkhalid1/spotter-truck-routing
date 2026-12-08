@@ -68,3 +68,16 @@ def rank_routes(scores):
 def recommend(scores):
     ranked = rank_routes(scores)
     return ranked[0] if ranked else None
+
+
+REASONS = ("no_travel", "severe", "high", "average_risk", "travel_time")
+
+
+def deciding_reason(ranked):
+    if len(ranked) < 2:
+        return "only_route"
+    best, runner_up = ranked[0].sort_key, ranked[1].sort_key
+    for reason, ours, theirs in zip(REASONS, best, runner_up, strict=True):
+        if ours != theirs:
+            return reason
+    return "tie"
