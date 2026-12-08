@@ -53,3 +53,9 @@ The frontend dev server proxies `/api` to `http://127.0.0.1:8000`. For a deploye
 cd backend && uv run pytest && uv run ruff check .
 cd frontend && pnpm lint && pnpm build
 ```
+
+## Deployment
+
+The app deploys to Vercel as one project with two services (`vercel.json`): the Vite build serves the page, and `/api/*` goes to Django. Because both share one origin, the frontend calls `/api` directly and needs no CORS setup.
+
+Environment variables on Vercel: `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `DJANGO_ALLOWED_HOSTS=.vercel.app` (plus any custom domain) and `HERE_API_KEY`.
