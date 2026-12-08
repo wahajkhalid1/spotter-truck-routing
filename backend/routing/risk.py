@@ -78,3 +78,30 @@ def assess(conditions, load_lb):
     rain = precipitation_level(conditions.rain_in_hr, RAIN_IN_PER_HR)
     snow = precipitation_level(conditions.snow_in_hr, SNOW_IN_PER_HR)
     return Assessment(level=max(wind, rain, snow), wind=wind, rain=rain, snow=snow)
+
+
+def band_position(value, thresholds):
+    edges = (0.0, *thresholds)
+    for level, (low, high) in enumerate(zip(edges, edges[1:], strict=False)):
+        if value < high:
+            return level + (value - low) / (high - low)
+    return float(RiskLevel.NO_TRAVEL)
+
+
+def within_level(position, level):
+    if level == RiskLevel.NO_TRAVEL:
+        return float(level)
+    return min(max(position, float(level)), level + 0.99)
+
+
+def score(conditions, load_lb):
+    raw_wind = wind_level(conditions.wind_mph)
+    wind_lvl = apply_load(raw_wind, load_lb)
+    wind = band_position(conditions.wind_mph, WIND_MPH) + (wind_lvl - raw_wind)
+    rain = band_position(conditions.rain_in_hr, RAIN_IN_PER_HR)
+    snow = band_position(conditions.snow_in_hr, SNOW_IN_PER_HR)
+    return max(
+        within_level(wind, wind_lvl),
+        within_level(rain, precipitation_level(conditions.rain_in_hr, RAIN_IN_PER_HR)),
+        within_level(snow, precipitation_level(conditions.snow_in_hr, SNOW_IN_PER_HR)),
+    )

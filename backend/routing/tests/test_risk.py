@@ -1,6 +1,6 @@
 import pytest
 
-from routing.risk import Conditions, RiskLevel, assess, wind_level
+from routing.risk import Conditions, RiskLevel, assess, score, wind_level
 
 L, M, H, S, NT = RiskLevel
 
@@ -74,3 +74,29 @@ def test_checkpoint_takes_worst_factor():
 
 def test_calm_weather_has_no_drivers():
     assert assess(calm(), load_lb=40_000).drivers == []
+
+
+@pytest.mark.parametrize(
+    ("mph", "expected"),
+    [(0, 0.0), (12.5, 0.5), (25, 1.0), (30, 1.5), (45, 3.0), (55, 4.0), (90, 4.0)],
+)
+def test_score_is_continuous_across_wind_bands(mph, expected):
+    assert score(calm(wind_mph=mph), load_lb=0) == pytest.approx(expected)
+
+
+def test_score_floor_matches_discrete_level():
+    for mph in range(0, 70, 3):
+        conditions = calm(wind_mph=mph, rain_in_hr=0.2)
+        assert int(score(conditions, 35_000)) == assess(conditions, 35_000).level
+
+
+@pytest.mark.parametrize(("rain", "snow"), [(1.0, 0), (0, 3.0), (1.01, 0), (0.25, 2.0)])
+def test_score_agrees_with_level_on_band_edges(rain, snow):
+    conditions = calm(rain_in_hr=rain, snow_in_hr=snow)
+
+    assert int(score(conditions, 0)) == assess(conditions, 0).level
+
+
+def test_score_carries_load_escalation():
+    assert score(calm(wind_mph=40), load_lb=45_000) == pytest.approx(3.5)
+    assert score(calm(wind_mph=50), load_lb=31_000) == 4.0
